@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Konum Paylaş</title>
+<style>
+  :root {
+    --bg: #0F1A1F;
+    --accent: #FF8A3D;
+    --accent-dim: #C96A2A;
+    --text: #E8EDE9;
+    --muted: #8FA3A8;
+    --ok: #4ADE80;
+    --err: #F87171;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    padding: 24px;
+    text-align: center;
+  }
+  h1 {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.3px;
+    color: var(--muted);
+    margin: 0 0 32px;
+  }
+  button {
+    font-family: inherit;
+    font-size: clamp(28px, 10vw, 44px);
+    font-weight: 700;
+    color: var(--bg);
+    background: var(--accent);
+    border: none;
+    border-radius: 28px;
+    padding: 48px 72px;
+    cursor: pointer;
+    box-shadow: 0 8px 0 var(--accent-dim), 0 20px 40px rgba(0,0,0,0.35);
+    transition: transform 0.12s ease, box-shadow 0.12s ease;
+    width: min(320px, 80vw);
+  }
+  button:active:not(:disabled) {
+    transform: translateY(6px);
+    box-shadow: 0 2px 0 var(--accent-dim), 0 10px 20px rgba(0,0,0,0.3);
+  }
+  button:disabled { opacity: 0.6; cursor: wait; }
+  button:focus-visible { outline: 3px solid var(--text); outline-offset: 4px; }
+  #status {
+    margin-top: 28px;
+    font-size: 15px;
+    min-height: 22px;
+    color: var(--muted);
+  }
+  #status.ok { color: var(--ok); }
+  #status.err { color: var(--err); }
+
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #FBF8F4; --text: #1C2420; --muted: #6B7C78; }
+  }
+</style>
+</head>
+<body>
+  <h1>Konum paylaşımı</h1>
+  <button id="btn">Yenile</button>
+  <div id="status"></div>
+
+<script>
+  const ENDPOINT = "/api/konum";
+  const btn = document.getElementById("btn");
+  const statusEl = document.getElementById("status");
+
+  function setStatus(text, kind) {
+    statusEl.textContent = text;
+    statusEl.className = kind || "";
+  }
+
+  function geoErrorMessage(err) {
+    switch (err.code) {
+      case err.PERMISSION_DENIED: return "Konum izni verilmedi.";
+      case err.POSITION_UNAVAILABLE: return "Konum bilgisi alınamadı.";
+      case err.TIMEOUT: return "Konum alma zaman aşımına uğradı.";
+      default: return "Konum alınırken bir hata oluştu.";
+    }
+  }
+
+  btn.addEventListener("click", () => {
+    if (!("geolocation" in navigator)) {
+      setStatus("Bu tarayıcı konum özelliğini desteklemiyor.", "err");
+      return;
+    }
+
+    btn.disabled = true;
+    setStatus("Konum alınıyor...");
+
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        const payload = {
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+          accuracy: position.coords.accuracy,
+          timestamp: new Date().toISOString()
+        };
+
+        setStatus("Gönderiliyor...");
+
+        try {
+          const res = await fetch(ENDPOINT, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+
+          if (res.ok) {
+            setStatus("Gönderildi ✓", "ok");
+          } else {
+            setStatus("Sunucu hatası: " + res.status, "err");
+          }
+        } catch (e) {
+          setStatus("Gönderilemedi: ağ hatası.", "err");
+        } finally {
+          btn.disabled = false;
+        }
+      },
+      (err) => {
+        setStatus(geoErrorMessage(err), "err");
+        btn.disabled = false;
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    );
+  });
+</script>
+</body>
+</html>
